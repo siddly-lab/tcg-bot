@@ -20,9 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {ref: main}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: {python-version: "3.12"}
       - run: pip install -r requirements.txt
       - name: Pull prices, fill any history gaps, build the dashboard data
@@ -44,8 +44,8 @@ jobs:
           node tests/layout/check.js http://localhost:8765/
       - name: Stamp this build so browsers load fresh files
         run: sed -i "s/__BUILD__/$(date -u +%Y%m%d%H%M)-${GITHUB_SHA::7}/g" site/index.html
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with: {path: site}
   deploy:
     needs: build
@@ -57,19 +57,19 @@ jobs:
     # so a hiccup on their side fixes itself instead of failing the day.
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
         continue-on-error: true
         with: {timeout: 900000}
       - if: steps.deploy.outcome == 'failure'
         run: echo "GitHub Pages didn't finish, trying again in 2 minutes" && sleep 120
       - id: retry1
         if: steps.deploy.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
         continue-on-error: true
         with: {timeout: 900000}
       - if: steps.deploy.outcome == 'failure' && steps.retry1.outcome == 'failure'
         run: echo "Still stuck, one last try in 10 minutes" && sleep 600
       - id: retry2
         if: steps.deploy.outcome == 'failure' && steps.retry1.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
         with: {timeout: 900000}

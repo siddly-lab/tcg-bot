@@ -141,3 +141,7 @@
 - **What was wrong:** the Nov 10 daily run built everything and passed every check, but GitHub Pages got stuck uploading the site and timed out after 10 minutes. That was a hiccup on GitHub's side; re-running just the publish step worked on the first try.
 - **What changed:** publishing now waits up to 15 minutes and retries twice on its own (after 2 minutes, then after 10), so a stuck upload fixes itself without a failure email.
 - **Backup run:** a second scheduled run around 2-3am Pacific re-publishes if the first one didn't make it, and changes nothing otherwise (same prices, no duplicate history).
+
+## 0.6.4
+
+- Upgraded every GitHub Actions building block to its newest version (checkout v7, setup-python v7, upload-artifact v7, configure-pages v6, upload-pages-artifact v5, deploy-pages v5). All of them now run on Node 24, so the "Node 20 is deprecated" warnings are gone before GitHub turns them into failures. Every setting the workflows use still exists in the new versions.

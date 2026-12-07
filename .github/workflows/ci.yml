@@ -7,8 +7,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: {python-version: "3.12"}
       - run: pip install -r requirements-dev.txt -r bot/requirements.txt
       - run: python -m pytest -q
@@ -16,8 +16,8 @@ jobs:
     # Runs the real pipeline against today's prices so a change in TCGplayer's data shows up here, not on the live page.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: {python-version: "3.12"}
       - run: pip install -r requirements.txt
       - run: python -m tcg.build --no-backfill
@@ -32,13 +32,13 @@ jobs:
           (cd site && python -m http.server 8765 >/dev/null 2>&1 &)
           sleep 2
           node tests/layout/check.js http://localhost:8765/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: {name: site-preview, path: site, retention-days: 7}
   bot-container:
     # Builds the bot's Docker image the way the NAS does and makes sure it starts up to the point of logging in.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: touch .env && docker compose config -q
       - run: docker build -t tcg-bot-test ./bot
       - name: Start the bot with a fake token (should stop at the Discord login, not before)
