@@ -151,9 +151,15 @@ def register(bot: TcgBot):
         hits = bot.store.search(card, 1) if card else []
         return hits[0] if hits else None
 
+    def no_game_message(game):
+        if game and bot.store.games:
+            names = ", ".join(g["name"] for g in bot.store.games)
+            return f"I don't know a game called \"{fmt.clip(game, 40)}\". Try {names}."
+        return "Prices aren't loaded yet. Try again in a minute."
+
     def game_summary(game: str | None):
-        gid = game or (bot.store.games[0]["id"] if bot.store.games else None)
-        return bot.store.summary.get(gid)
+        gid = bot.store.resolve_game(game) if game else (bot.store.games[0]["id"] if bot.store.games else None)
+        return bot.store.summary.get(gid) if gid else None
 
     @tree.command(name="price", description="Price, 90-day range and pull odds for a card or sealed product")
     @app_commands.describe(card="Start typing a card or product name")
@@ -182,7 +188,7 @@ def register(bot: TcgBot):
     async def sets(interaction: discord.Interaction, game: str | None = None):
         sm = game_summary(game)
         if not sm:
-            return await interaction.response.send_message("Prices aren't loaded yet.", ephemeral=True)
+            return await interaction.response.send_message(no_game_message(game), ephemeral=True)
         await interaction.response.send_message(embed=to_embed(fmt.sets_embed(sm, f"{dash}#/{sm['game']}/sets")))
 
     @tree.command(name="sealed", description="Sealed products at a good price right now")
@@ -191,7 +197,7 @@ def register(bot: TcgBot):
     async def sealed(interaction: discord.Interaction, game: str | None = None):
         sm = game_summary(game)
         if not sm:
-            return await interaction.response.send_message("Prices aren't loaded yet.", ephemeral=True)
+            return await interaction.response.send_message(no_game_message(game), ephemeral=True)
         await interaction.response.send_message(embed=to_embed(fmt.sealed_embed(sm, f"{dash}#/{sm['game']}/sealed")))
 
     @tree.command(name="movers", description="Biggest price moves")
@@ -202,7 +208,7 @@ def register(bot: TcgBot):
     async def movers(interaction: discord.Interaction, period: app_commands.Choice[str] | None = None, game: str | None = None):
         sm = game_summary(game)
         if not sm:
-            return await interaction.response.send_message("Prices aren't loaded yet.", ephemeral=True)
+            return await interaction.response.send_message(no_game_message(game), ephemeral=True)
         await interaction.response.send_message(embed=to_embed(fmt.movers_embed(sm, period.value if period else "day", f"{dash}#/{sm['game']}/movers")))
 
     @tree.command(name="dashboard", description="Link to the full price dashboard")

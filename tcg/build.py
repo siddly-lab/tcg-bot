@@ -26,7 +26,6 @@ RAW = ROOT / "data" / "raw"
 OUT = ROOT / "site" / "data"
 MAIN_KINDS = ("box", "case", "etb", "bundle", "pack")
 PLACEHOLDER = 9999  # asking prices at or above this, with no sales, are treated as placeholders
-STATE = ROOT / "data" / "state.json"
 
 
 def load_config() -> tuple[dict, list[dict]]:
@@ -572,9 +571,44 @@ def today_view(sets_summary, sealed_rows, details, today, unknown) -> dict:
             "alerts": alerts}
 
 
+def feed_date(raw: dict) -> dt.date | None:
+    """The day TCGplayer's feed was last refreshed, read from tcgcsv's last-updated stamp
+    (an ISO date-time, or seconds since 1970). None when it can't be read."""
+    src = raw.get("source_updated")
+    if not src:
+        return None
+    s = str(src).strip()
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", s)
+    try:
+        if m:
+            return dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        if re.fullmatch(r"\d{9,13}(\.\d+)?", s):
+            secs = float(s) / (1000 if len(s.split(".")[0]) > 11 else 1)
+            return dt.datetime.fromtimestamp(secs, dt.timezone.utc).date()
+    except (ValueError, OverflowError):
+        return None
+    return None
+
+
+def price_day(raw: dict) -> tuple[str, str | None]:
+    """(date the prices belong to, date of the last real update if the feed is stale).
+
+    Prices are dated by when TCGplayer's feed refreshed, not by when GitHub happened to run the job,
+    so a late run, a re-run or the backup run all save to the same day instead of creating a fake one.
+    The feed refreshes daily, so a feed two or more days older than the run means it has stopped updating."""
+    run = dt.date.fromisoformat(raw["fetched_at"][:10])
+    src = feed_date(raw)
+    if src is None or not (run - dt.timedelta(days=7) <= src <= run):
+        return run.isoformat(), None
+    stale = src.isoformat() if (run - src).days >= 2 else None
+    return src.isoformat(), stale
+
+
 def run_game(common, gcfg, raw, bench, out_dir: Path, do_backfill: bool) -> dict:
     mod = load_game(gcfg["module"])
-    today = raw["fetched_at"][:10]
+    today, stale = price_day(raw)
+    print(f"{gcfg['name']}: feed stamp {raw.get('source_updated')!r} -> prices dated {today}"
+          + (f", feed stale since {stale}" if stale else ""))
     products, sets, unknown = shape(raw, gcfg, mod)
     keep = keeper(gcfg, products, sets)
     hist_dir = HIST / gcfg["id"]
@@ -584,9 +618,7 @@ def run_game(common, gcfg, raw, bench, out_dir: Path, do_backfill: bool) -> dict
                           HIST, dt.date.fromisoformat(today) - dt.timedelta(days=1))
         except Exception as e:
             print("history backfill skipped:", e)
-    stale = is_stale(gcfg["id"], raw, today)
-    if not stale:
-        history.write_snapshot(hist_dir, today, snapshot_of(products, keep))
+    history.write_snapshot(hist_dir, today, snapshot_of(products, keep))  # same feed, same day: rewrites it
     # Unreleased sets keep building price history but stay off the dashboard until release day.
     sets = [s for s in sets if (s.get("release") or "9999") <= today]
     live = {s["code"] for s in sets}
@@ -631,24 +663,6 @@ def run_game(common, gcfg, raw, bench, out_dir: Path, do_backfill: bool) -> dict
     return summary
 
 
-def is_stale(game: str, raw: dict, today: str) -> str | None:
-    """If TCGplayer's feed hasn't refreshed since the last saved day, don't save a copy under a new date.
-    Returns the date of the last real update when stale."""
-    try:
-        state = json.loads(STATE.read_text()) if STATE.exists() else {}
-    except Exception:
-        state = {}
-    prev = state.get(game) or {}
-    src = raw.get("source_updated")
-    if src and prev.get("source_updated") == src and prev.get("price_date") and prev["price_date"] < today:
-        return prev["price_date"]
-    if src:
-        state[game] = {"source_updated": src, "price_date": today}
-        STATE.parent.mkdir(parents=True, exist_ok=True)
-        STATE.write_text(json.dumps(state, indent=1))
-    return None
-
-
 def report(gcfg, summary, details, products, n_odds):
     print(f"\n##### {gcfg['name']}: prices for {summary['price_date']}, {summary['history_days']} days of history, "
           f"{len(summary['sets'])} sets, {len(summary['sealed'])} sealed products")
@@ -682,19 +696,26 @@ def run(offline: bool = False, only: str | None = None, do_backfill: bool = True
     OUT.mkdir(parents=True, exist_ok=True)
     out = {}
     index = []
+    failed = []
     for g in games:
         if only and g["id"] != only:
             continue
         path = RAW / f"{g['id']}.json"
-        if offline and path.exists():
-            raw = json.loads(path.read_text())
-        elif offline:
-            continue
-        else:
-            raw = fetch_raw(g["category"])
-            RAW.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(raw))
-        out[g["id"]] = run_game(common, g, raw, bench, OUT, do_backfill and not offline)
+        try:
+            if offline and path.exists():
+                raw = json.loads(path.read_text())
+            elif offline:
+                continue
+            else:
+                raw = fetch_raw(g["category"])
+                RAW.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(raw))
+            out[g["id"]] = run_game(common, g, raw, bench, OUT, do_backfill and not offline)
+        except Exception as e:
+            # One game's outage shouldn't cost the other games their day. Its history gap is filled
+            # from the daily archives on a later run.
+            failed.append(g["name"])
+            print(f"::warning::{g['name']} skipped today: {e}")
     for g in games:
         f = OUT / g["id"] / "summary.json"
         if f.exists():
@@ -703,6 +724,8 @@ def run(offline: bool = False, only: str | None = None, do_backfill: bool = True
                           "group_by": s["group_by"]})
     stamp = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     (OUT / "games.json").write_text(json.dumps({"version": __version__, "generated_at": stamp, "games": index}, separators=(",", ":")))
+    if failed and not out:
+        raise RuntimeError(f"every game failed today: {', '.join(failed)}")
     return out
 
 

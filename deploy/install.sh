@@ -27,6 +27,7 @@ GUILD_ID=$GUILD
 CHANNEL_ID=$CHANNEL
 DASHBOARD_URL=https://siddly-lab.github.io/tcg-bot/
 REFRESH_MINUTES=30
+REPO_DIR=$DIR
 ENV
 echo "saved your settings to .env (the token isn't printed here)"
 mkdir -p botdata

@@ -1,3 +1,4 @@
+name: tcg-bot
 services:
   tcg-bot:
     build: ./bot
@@ -8,12 +9,16 @@ services:
       - ./bot:/app/code:ro
       - ./botdata:/app/data
 
-  # Checks GitHub every 5 minutes and restarts the bot when its code changes. No DSM task needed.
+  # Checks GitHub every 5 minutes, restarts the bot when its code changes and rebuilds it when its
+  # base setup (Dockerfile) changes. The repo is mounted at the same path as on the NAS (REPO_DIR,
+  # written by install.sh) so it can rebuild the bot with the right folders.
   updater:
     image: alpine:3.20
     container_name: tcg-bot-updater
     restart: unless-stopped
+    environment:
+      REPO_DIR: ${REPO_DIR:-/repo}
     volumes:
-      - ./:/repo
+      - ./:${REPO_DIR:-/repo}
       - /var/run/docker.sock:/var/run/docker.sock
-    command: ["sh", "/repo/deploy/updater-loop.sh"]
+    command: ["sh", "-c", "exec sh \"$$REPO_DIR/deploy/updater-loop.sh\""]

@@ -33,8 +33,12 @@ jobs:
           git config user.email "tcg-bot@users.noreply.github.com"
           git add data/history
           if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
-          git commit -qm "Prices for $(date -u +%F) [skip ci]"
-          for i in 1 2 3 4; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep $((i*5)); done
+          git commit -qm "Prices for $(ls data/history/*/ | grep -oE '^[0-9-]{10}' | sort | tail -1) [skip ci]"
+          for i in 1 2 3 4; do
+            if git pull -q --rebase origin main && git push -q origin HEAD:main; then echo "history saved"; exit 0; fi
+            sleep $((i*5))
+          done
+          echo "::error::Couldn't save today's prices to GitHub after 4 tries"; exit 1
       - name: Layout check before publishing (a broken page never goes live)
         run: |
           npm install --no-save playwright@1.49.1 >/dev/null

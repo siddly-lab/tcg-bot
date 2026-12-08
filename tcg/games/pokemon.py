@@ -97,7 +97,10 @@ def sets_from_groups(groups: list[dict], products: dict[int, list[dict]], cfg: d
         out.append({"code": code, "name": re.sub(r"^(SV|ME|SWSH)\d+:\s*|^(SV|ME|SWSH|SM|XY):\s*|^(SWSH|SM|XY) - ", "", g["name"]).strip(),
                     "full_name": g["name"], "group_id": g["groupId"], "release": release,
                     "era": era.get("name"), "modeled": bool(modeled), "template": era.get("template") if modeled else None,
-                    "msrp": era.get("msrp") or {}, "print_status": (cfg.get("print_status") or {}).get(code)})
+                    # The era's MSRPs are for its main sets. Special sets (151, Prismatic Evolutions, Ascended Heroes...)
+                    # are priced differently, so they get none unless one is set by hand in the config.
+                    "msrp": dict((cfg.get("msrp_overrides") or {}).get(code) or (era.get("msrp") if modeled else None) or {}),
+                    "print_status": (cfg.get("print_status") or {}).get(code)})
     return out
 
 

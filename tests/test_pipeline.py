@@ -16,7 +16,6 @@ def cfg():
 
 @pytest.fixture()
 def tmp_build(tmp_path, monkeypatch):
-    monkeypatch.setattr(build, "STATE", tmp_path / "state.json")
     monkeypatch.setattr(build, "HIST", tmp_path / "hist")
     monkeypatch.setattr(build, "RAW", tmp_path / "raw")
     monkeypatch.setattr(build, "OUT", tmp_path / "out")
@@ -346,17 +345,71 @@ def test_gate_holds_box_value_on_overnight_jump(cfg, tmp_build):
     assert s["held_sets"][0]["code"] == "OGN"
 
 
-def test_stale_feed_is_not_saved_as_a_new_day(cfg, tmp_build):
-    a = fixtures.raw("2026-11-02"); a["source_updated"] = "2026-11-02T20:00:00"
+def test_prices_are_dated_by_the_feed_not_the_run(cfg, tmp_build):
+    # GitHub starts the 21:25 UTC job hours late, after midnight UTC. The feed refreshed on Nov 9,
+    # so the prices belong to Nov 9 even though the run happened on Nov 10.
+    a = fixtures.raw("2026-11-10"); a["source_updated"] = "2026-11-09T20:04:31+00:00"
     write_raw(tmp_build, rb=a)
     build.run(offline=True)
-    b = fixtures.raw("2026-11-03"); b["source_updated"] = "2026-11-02T20:00:00"
+    # the 10:17 UTC backup run sees the same feed: same day, no second snapshot
+    b = fixtures.raw("2026-11-10"); b["source_updated"] = "2026-11-09T20:04:31+00:00"
     write_raw(tmp_build, rb=b)
     build.run(offline=True)
     s = load(tmp_build, "riftbound", "summary.json")
-    assert s["stale_since"] == "2026-11-02"
-    assert sorted(p.name for p in (tmp_build / "hist" / "riftbound").glob("*.json.gz")) == ["2026-11-02.json.gz"]
+    assert s["price_date"] == "2026-11-09" and s["stale_since"] is None
+    assert sorted(p.name for p in (tmp_build / "hist" / "riftbound").glob("*.json.gz")) == ["2026-11-09.json.gz"]
 
+
+def test_stale_feed_is_flagged_and_not_saved_as_a_new_day(cfg, tmp_build):
+    a = fixtures.raw("2026-11-12"); a["source_updated"] = "2026-11-09T20:04:31+00:00"
+    write_raw(tmp_build, rb=a)
+    build.run(offline=True)
+    s = load(tmp_build, "riftbound", "summary.json")
+    assert s["stale_since"] == "2026-11-09" and s["price_date"] == "2026-11-09"
+    assert [p.name for p in (tmp_build / "hist" / "riftbound").glob("*.json.gz")] == ["2026-11-09.json.gz"]
+
+
+def test_feed_stamp_formats(cfg):
+    import datetime as dt
+    f = lambda v: build.feed_date({"source_updated": v})
+    assert f("2026-11-09T20:04:31.123Z") == dt.date(2026, 11, 9)
+    assert f("2026-11-09 20:04:31") == dt.date(2026, 11, 9)
+    assert f("1794254671") == dt.date(2026, 11, 9)       # seconds since 1970
+    assert f("1794254671000") == dt.date(2026, 11, 9)    # milliseconds
+    assert f(None) is None and f("garbage") is None
+    # an unreadable or nonsense stamp falls back to the run date
+    assert build.price_day({"fetched_at": "2026-11-10T03:00:00+00:00", "source_updated": "1999-01-01"}) == ("2026-11-10", None)
+
+
+def test_one_game_failing_does_not_stop_the_others(cfg, tmp_build):
+    write_raw(tmp_build)
+    (tmp_build / "raw" / "pokemon.json").write_text("{ not json")
+    build.run(offline=True)
+    games = json.loads((tmp_build / "out" / "games.json").read_text())["games"]
+    assert [g["id"] for g in games] == ["riftbound", "onepiece"]
+    for name in ("riftbound", "pokemon", "onepiece"):
+        (tmp_build / "raw" / f"{name}.json").write_text("{ not json")
+    with pytest.raises(RuntimeError):
+        build.run(offline=True)
+
+
+def test_special_pokemon_sets_get_no_era_msrp(cfg, tmp_build):
+    pk = fixtures.pokemon_raw()
+    special = json.loads(json.dumps(pk["groups"][0]))
+    special["group"] = {"groupId": 23821, "name": "SV: Prismatic Evolutions", "abbreviation": "PRE", "publishedOn": "2025-01-17T00:00:00"}
+    for p in special["products"]:
+        p["productId"] += 100000
+        p["name"] = p["name"].replace("Delta Reign", "Prismatic Evolutions")
+    for p in special["prices"]:
+        p["productId"] += 100000
+    pk["groups"].append(special)
+    write_raw(tmp_build, pk=pk)
+    build.run(offline=True)
+    pre = load(tmp_build, "pokemon", "sets/PRE.json")
+    etb = next(r for r in pre["sealed"] if r["kind"] == "etb")
+    assert etb["msrp"] is None and etb["vs_msrp"] is None and etb["zone"] != "good_msrp"
+    dlr = load(tmp_build, "pokemon", "sets/DLR.json")
+    assert next(r for r in dlr["sealed"] if r["kind"] == "etb")["msrp"] == 49.99
 
 def test_no_sale_card_never_valued_above_its_ask(cfg):
     buckets = {"Signature": [
