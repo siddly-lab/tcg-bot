@@ -121,7 +121,8 @@ function table(el, rows, cols, opts = {}){
 /* ---------------- routing ---------------- */
 function parse(){
   const [g, view, ...rest] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
-  const game = S.games.find(x => x.id === g)?.id || store.get("game") || S.games[0]?.id;
+  const ok = id => S.games.some(x => x.id === id);
+  const game = ok(g) ? g : ok(store.get("game")) ? store.get("game") : S.games[0]?.id;
   return {game, view: view || "today", param: rest.join("/") || null};
 }
 const go = (view, param, game = S.route.game) => { location.hash = `#/${game}/${view}${param ? "/" + encodeURIComponent(param) : ""}`; };
@@ -545,7 +546,7 @@ async function openCard(game, id, setCode, detail){
   if (!c){ body.innerHTML = '<p class="pad muted">Card not found.</p>'; return; }
   const chase = d.chase.find(x => x.id === id) || c;
   const big = c.image ? c.image.replace(/_\d+w\.(jpg|png)$/i, "_in_1000x1000.$1") : null;
-  body.innerHTML = `<div class="cardview"><div>${c.image ? `<img class="hero" src="${esc(big)}" onerror="this.onerror=null;this.src='${esc(c.image)}'" alt="${esc(c.name)}">` : '<div class="hero ph"></div>'}</div>
+  body.innerHTML = `<div class="cardview"><div>${c.image ? `<img class="hero" src="${esc(big)}" data-fallback="${esc(c.image)}" alt="${esc(c.name)}">` : '<div class="hero ph"></div>'}</div>
     <div><h2 style="margin-top:0">${esc(c.name)}</h2><div class="muted">${setLabel(d.name, d.code)} · ${esc(c.kind || "")}${c.number ? " · " + esc(c.number) : ""}${flags(c)}</div>
       <div style="display:flex;gap:10px;align-items:center;margin:12px 0"><span class="big">${money(c.price)}</span>${zoneChip(c.zone, c.zone_label)}</div>
       ${range(c.low90, c.high90, c.price)}
@@ -556,6 +557,8 @@ async function openCard(game, id, setCode, detail){
         ${chase.pull_cost != null && chase.pull_boxes >= 2 ? `<div class="kpi"><div class="k">Pull it</div><div class="v">${chase.pull_cost > 0 ? money(chase.pull_cost) : "$0"}</div><div class="h">expected net cost, over ~${Math.round(chase.pull_boxes).toLocaleString()} boxes</div></div>` : ""}</div>
       <a class="btn primary" href="${esc(c.url)}" target="_blank" rel="noopener">See it on TCGplayer</a></div></div>
     <div class="chart-box" style="padding:12px 0 0"><canvas id="c-card"></canvas></div>`;
+  const hero = $("img.hero", body);
+  if (hero) hero.onerror = () => { hero.onerror = null; hero.src = hero.dataset.fallback; };  // no script built from feed text
   const ser = c.series || [];
   if (ser.length > 1){
     chart("c-card", {type: "line", data: {labels: ser.map(x => x[0]), datasets: [{label: `${c.printing} price`, data: ser.map(x => x[1]), borderColor: palette()[0], pointRadius: ser.length < 20 ? 3 : 0, borderWidth: 2, tension: .2}]},

@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 data/raw.json
+data/raw/
 site/data/
 .env
 bot/data/

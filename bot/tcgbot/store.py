@@ -13,6 +13,12 @@ def norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
 
 
+def squash(s: str) -> str:
+    """'Pokémon' -> 'pokemon', 'One Piece' -> 'onepiece'."""
+    import unicodedata
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower())
+
+
 def with_year(name: str | None, year: str | None) -> str:
     """'Origins (2025)', unless the name already has a year in it."""
     if not name or not year or re.search(r"\b(19|20)\d{2}\b", name):
@@ -103,6 +109,14 @@ class Store:
         return self.set_files[key]
 
     # ------------------------------------------------------------ lookups
+    def resolve_game(self, typed: str) -> str | None:
+        """A game id from what someone typed: its id or name, any case, accents and spaces optional."""
+        t = squash(typed or "")
+        for g in self.games:
+            if t in (squash(g["id"]), squash(g["name"])):
+                return g["id"]
+        return None
+
     def game_name(self, gid: str) -> str:
         return next((g["name"] for g in self.games if g["id"] == gid), gid)
 

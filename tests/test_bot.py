@@ -14,7 +14,6 @@ from tests import fixtures  # noqa: E402
 
 @pytest.fixture()
 def store(tmp_path, monkeypatch):
-    monkeypatch.setattr(build, "STATE", tmp_path / "state.json")
     monkeypatch.setattr(build, "HIST", tmp_path / "hist")
     monkeypatch.setattr(build, "RAW", tmp_path / "raw")
     monkeypatch.setattr(build, "OUT", tmp_path / "out")
@@ -136,3 +135,11 @@ def test_set_names_carry_their_year(store):
     assert "Origins (2025)" in fmt.sets_embed(store.summary["riftbound"], "x")["description"]
     gid, s = store.set_by("OGN")
     assert "Origins (2025)" in fmt.box_embed(s, detail(store, gid, s), 120, "x", "Riftbound")["title"]
+
+
+def test_typed_game_names_are_understood(store):
+    assert store.resolve_game("Pokemon") == "pokemon"
+    assert store.resolve_game("pokémon") == "pokemon"
+    assert store.resolve_game("one piece") == "onepiece"
+    assert store.resolve_game("RIFTBOUND") == "riftbound"
+    assert store.resolve_game("yugioh") is None

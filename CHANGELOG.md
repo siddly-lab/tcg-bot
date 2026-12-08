@@ -145,3 +145,18 @@
 ## 0.6.4
 
 - Upgraded every GitHub Actions building block to its newest version (checkout v7, setup-python v7, upload-artifact v7, configure-pages v6, upload-pages-artifact v5, deploy-pages v5). All of them now run on Node 24, so the "Node 20 is deprecated" warnings are gone before GitHub turns them into failures. Every setting the workflows use still exists in the new versions.
+
+## 0.6.5
+
+Fixes from the adversarial code review. Nothing changes in how the site looks; these close ways bad or missing data could slip through.
+
+- **Prices are dated by when TCGplayer's feed was updated, not when our build ran.** If the feed hasn't updated (it's late or stuck), the build no longer saves yesterday's prices as a "new day", so 7- and 30-day changes stay honest. The site flags stale prices after 2 days.
+- **The stale-feed check no longer forgets itself.** The old version kept its memory in a file that was never saved between runs, so it could never fire. The new check reads the feed date directly, so there's nothing to forget.
+- **If saving today's price history to GitHub fails, the run now fails loudly** (with an email) instead of quietly carrying on and losing the day.
+- **One game's feed failing no longer takes down the other two.** If One Piece's download breaks, Riftbound and Pokémon still update, and the run log shows a warning naming the game that was skipped.
+- **Pokémon special sets (like 151 or Prismatic Evolutions) no longer get a regular set's MSRP.** Their "vs. MSRP" numbers were wrong. They now show no MSRP unless one is entered in `config/games/pokemon.json` under `msrp_overrides`.
+- **Card pop-ups can't run code hidden in an image link.** The image fallback no longer builds JavaScript from the card's image URL.
+- **A saved game that no longer exists falls back to the first game** instead of showing a blank page.
+- **Downloaded raw price archives are no longer at risk of being committed** to the repo.
+- **Bot:** typing a game name like "pokemon" or "One Piece" now works in `/sets`, `/sealed` and `/movers`, and a typo gives a clear "I don't know a game called…" message.
+- **NAS updater:** a change to the bot's Docker setup now rebuilds the container automatically instead of just restarting the old one. If the bot is already installed, re-run the install command once so the updater knows where the repo lives.
