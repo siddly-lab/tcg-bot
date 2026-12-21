@@ -160,3 +160,7 @@ Fixes from the adversarial code review. Nothing changes in how the site looks; t
 - **Downloaded raw price archives are no longer at risk of being committed** to the repo.
 - **Bot:** typing a game name like "pokemon" or "One Piece" now works in `/sets`, `/sealed` and `/movers`, and a typo gives a clear "I don't know a game called…" message.
 - **NAS updater:** a change to the bot's Docker setup now rebuilds the container automatically instead of just restarting the old one. If the bot is already installed, re-run the install command once so the updater knows where the repo lives.
+
+## 0.6.6
+
+- **Fixed the daily update failing since Dec 18.** The prices built fine every day, but the pre-publish layout check blocked the site because the price table in one Pokémon card pop-up (a card in the McDonald's set) was a few pixels too wide at tablet size. The old table had only 16px to spare, so any card with slightly wider numbers tipped it over. The pop-up's table now uses tighter spacing and lets its column headings wrap, which leaves about 100px to spare. Nothing about the prices changed; the site just wasn't republishing, so it was showing Dec 17 data.

@@ -170,6 +170,8 @@ div.thumb{cursor:default}
 .modal-card .close{position:absolute;top:12px;right:12px}
 .cardview{display:grid;grid-template-columns:260px 1fr;gap:20px}
 .cardview img.hero{width:100%;border-radius:12px;background:var(--panel-2);aspect-ratio:5/7;object-fit:contain}
+.cardview table.data th,.cardview table.data td{padding:8px 7px}
+.cardview table.data th.num{white-space:normal}
 
 /* hover preview */
 #preview{position:fixed;z-index:70;display:none;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 12px 40px rgba(0,0,0,.28)}
